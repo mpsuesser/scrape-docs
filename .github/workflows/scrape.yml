@@ -56,7 +56,12 @@ jobs:
           test -s ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan github.com >> ~/.ssh/known_hosts
-          git clone "git@github.com:mpsuesser/scraped-docs-${DOCSET}.git" .publish
+          repo="git@github.com:mpsuesser/scraped-docs-${DOCSET}.git"
+          if ! git clone "$repo" .publish; then
+            echo "Clone failed; retrying once in 3 seconds"
+            sleep 3
+            git clone "$repo" .publish
+          fi
           rsync -a --delete --exclude=.git/ "docs/deps/${DOCSET}/" .publish/
           git -C .publish add --all
           bun run scraper/discard-timestamp-only-changes.ts .publish

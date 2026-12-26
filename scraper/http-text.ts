@@ -1,6 +1,6 @@
-import { Config, Context, Effect, Layer } from 'effect';
+import { Config, Context, Effect, Layer, Schedule } from 'effect';
 import * as Option from 'effect/Option';
-import { HttpClient, HttpClientRequest } from 'effect/unstable/http';
+import { Headers, HttpClient, HttpClientRequest } from 'effect/unstable/http';
 
 import { HttpFetchError } from './errors.ts';
 
@@ -47,23 +47,28 @@ export const HttpTextLayer: Layer.Layer<
 					HttpClientRequest.bearerToken(githubToken.value)
 				);
 			}
-			const response = yield* client.execute(request).pipe(
+			return yield* client.execute(request).pipe(
+				Effect.flatMap((response) => response.text),
+				Effect.retry({
+					times: 2,
+					schedule: Schedule.exponential('1 second'),
+					while: ({ reason }) => {
+						if (reason._tag === 'TransportError') return true;
+						if (reason._tag === 'DecodeError') return true;
+						if (reason._tag !== 'StatusCodeError') return false;
+						const { headers, status } = reason.response;
+						// Leave rate limits and server-directed backoff to a future refresh.
+						return !Headers.has(headers, 'retry-after') &&
+							[408, 500, 502, 503, 504].includes(status);
+					}
+				}),
 				Effect.mapError(
 					(cause) =>
 						new HttpFetchError({
 							url,
-							message: `GET ${url} failed`,
-							cause
-						})
-				)
-			);
-
-			return yield* response.text.pipe(
-				Effect.mapError(
-					(cause) =>
-						new HttpFetchError({
-							url,
-							message: `Reading body from ${url} failed`,
+							message: `GET ${url} failed: ${cause.reason._tag}${
+								cause.response ? ` (HTTP ${cause.response.status})` : ''
+							}`,
 							cause
 						})
 				)

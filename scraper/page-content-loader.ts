@@ -416,7 +416,7 @@ export const PageContentLoaderLayer: Layer.Layer<
 						new AllContentStrategiesFailed({
 							url: page.url,
 							message:
-								`No content strategy succeeded for ${page.url}`,
+								`No content strategy succeeded for ${page.url}: ${failures.join('; ')}`,
 							failures
 						})
 					),
